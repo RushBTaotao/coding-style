@@ -1,0 +1,148 @@
+Wudang Hardware RTL Coding Guideline
+
+1.	RTL: Verilog-2001(Verilog-2005?)
+DV: System verilog + UVM
+
+2.	In RTL, Tab is forbidden, use space instead
+
+3.	Special language characters are also forbidden in RTL, for example, Chinese character
+
+4.	Each level’s starting gap shall be 2 spaces,
+     always@(posedge clk or negedge reset_n) begin
+if (~reset_n) 
+  a <= `DELAY 1’b0;
+else
+  if (en == 1’b1) begin
+    a <= `DELAY ~a; 
+  end
+             end
+5.	Not allowed internal explicit clock and reset derived logic
+
+6.	Only use line comment “//” and only use block comments “/*” and “*/” for temporary
+
+7.	No code comments shall be released
+
+8.	Only use either “//FIX ME” or “//REVISIT HERE” comments for code revisit 
+
+9.	File name MUST match module instance name
+
+10.	Naming convention for hierarchy:
+Top level: <Top_unit_name_in_CAPITAL>.v                // under top directory
+               Module:  <Top>_<xxu>.v                                                // under xxu directory
+               Submodule: <Top>_<xxu>_<name1>_<name2>.v     // under xxu directory 
+
+11.	Use copyright header
+
+12.	Recommend short description of module function
+
+
+13.	Each line length shall not be greater than 138 characters
+
+
+14.	Reset and Non-reset register
+Reset register: 
+use negative edge reset, for propagation signals such as valid, enable, control signals, example
+
+always@(posedge clk or negedge reset_n)
+  if (~reset_n) begin 
+……….
+                end
+              else begin 
+  ……….
+end
+
+non-reset register:
+allow parameterized reset(?) to allow these registers to be resettable or non-resetable, for non-propagated signal such as data, tag, sideband, for example
+
+generate: 
+   if (DISABLE_NONRESET_FF) begin: gen_disable_nonreset_ffs
+      assign nrff_reset_n = reset_n;
+   end
+   else begin: gen_enable_nonreset_ffs
+     assign nrff_reset_n = 1’b0;
+   end
+endgenerate
+
+always@(posedge clk or negedge nrff_reset_n)
+  ………
+end
+
+15.	Consider “X” propagation or “X” assertion. There are different ways to do this according to different ways of coding style.
+
+Defines:
+  define XPROP_FF                    // propagate “X” via register
+  define XPROP_FF_ASSERT    // assert “X” clock or enable input 
+  
+Using Always need manually insert X prop define:
+always @(posedge clk) begin 
+    if (en==1’b1)
+      output <= `DELAY input;
+`ifdef XPROP_REG
+    else if (en==1’b0);
+    else
+       output <= `DELAY {N{1'bx}};
+`endif
+  end
+
+Instance Reg:
+Using instance register have the benefit that XPROP_FF and XPROP_FF_ASSERT. Highly Recommend main module input and output register to use register instance. 
+  
+Case statement:
+Use default ONLY to assign “X”  
+
+If statement:
+Unwanted statement to assign “X”
+
+16.	Register clock gating:
+Inferred clock gating for L1 CG, ALWAYS consider add if( ) in a wide(>4) register as below:
+
+always @(posedge clk) begin 
+    if (en==1’b1)
+      output <= `DELAY input;
+end
+
+Synthesis tool will insert a clock gate for above register with enable signal en. However, there is area and power cost for such clock gate. For a thumb rule, always try to do inferred clock gating for register width > 4 and group registers whose width is less than 4 with inferred clock gating.
+
+There might be different solution like counter. Below example is to demon how to do fine grained clock gating for PC register like counter:
+
+always @(posedge clk or negedge reset_n) begin 
+    if (reset_n==1’b0)
+      PC <= `DELAY 32’b0;
+   else begin
+     if (PC_incr)                                     PC[7:0]   = `DELAY PC_plus1[7:0];
+ if (PC_incr & PC_plus_carry8)    PC[15:8] = `DELAY PC_plus1[15:8];
+ if (PC_incr & PC_plus_carry16)  PC[23:16] = `DELAY PC_plus1[23:16];
+if (PC_incr & PC_plus_carry24)   PC[31:24] = `DELAY PC_plus1[31:24];
+   end
+end
+17.	Always Comb block
+use always@(*)
+
+18.	Use generate carefully!!
+ 
+19.	Always Use bracket () instead order!!! Below logics are the same but always use the bracket
+
+assign z = (a & b) | (c & d)   // Good    
+assign z = a & b | c & d       // Bad
+      
+20.	Use explicit port mapping in module instance
+
+module module_instance (.in0(in0),
+                                                .out0(out0) );
+
+21.	Define global macro in header file, otherwise, undefine the local macro at the end of the verilog file.
+
+`define ZY_XXX
+module xxx
+endmodule
+`undef ZY_XXX
+
+22.	casex is forbidden. Case and casez is allowed to use.
+casez(sel)
+4’b1???: xxx
+4’b01??: xxx
+4’b001?: xxx
+4’b0001: xxx
+default: xxx
+endcase
+      
